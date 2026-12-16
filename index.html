@@ -18,11 +18,14 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .bar{height:100%;width:0;background:#4caf50;transition:width .2s}
 .item{background:#f8f9fa;border-left:4px solid #667eea;border-radius:10px;padding:14px;margin-bottom:14px}
 .item p{margin:0 0 10px;font-weight:bold}
-.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;text-align:center}
-.scale label{border:2px solid #e0e0e0;background:#fff;border-radius:8px;padding:10px 0;cursor:pointer;font-weight:bold}
-.scale label:hover{border-color:#667eea}
+.item .tipo{font-size:11px;color:#888;margin-bottom:8px;font-style:italic}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center}
+.scale label{border:2px solid #e0e0e0;background:#fff;border-radius:8px;padding:8px 4px;cursor:pointer;font-weight:bold;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.scale label:hover{border-color:#667eea;background:#f0f4ff}
 .scale input{display:none}
 .scale label:has(input:checked){background:#667eea;color:#fff;border-color:#667eea}
+.scale .num{font-size:18px;font-weight:bold}
+.scale .txt{font-size:10px;line-height:1.1;font-weight:normal}
 .ends{display:flex;justify-content:space-between;font-size:12px;color:#666;margin-top:6px}
 .msg{padding:14px;border-radius:10px;margin-top:14px;font-size:14px}
 .ok{background:#d4edda;color:#155724}
@@ -46,7 +49,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <div class="card hidden" id="quiz">
 <h2>Usabilidad de PomRend</h2>
 <p id="usuario"></p>
-<div class="info"><strong>Instrucciones:</strong> indica qué tan de acuerdo estás con cada afirmación: <strong>1 = Totalmente en desacuerdo</strong>, <strong>5 = Totalmente de acuerdo</strong>.</div>
+<div class="info"><strong>Instrucciones:</strong> para cada afirmación, selecciona qué tan de acuerdo estás. Cada número tiene su significado abajo.</div>
 <div class="progress"><div class="bar" id="barra"></div></div>
 <form id="formulario"></form>
 <button id="btnEnviar" onclick="enviar()">Enviar evaluación</button>
@@ -55,53 +58,67 @@ button:disabled{opacity:.6;cursor:not-allowed}
 
 </div>
 
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+<!-- SDK de Firebase SIN módulos (funciona en GitHub Pages) -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 
+<script>
+// 👇 PEGA AQUÍ TUS CREDENCIALES DE FIREBASE (desde la pestaña Config) 👇
 const firebaseConfig = {
- apiKey: "AIzaSyAATrKZ7TPpwseR8X3g1SG99jVtDmiO134",
+  apiKey: "AIzaSyAATrKZ7TPpwseR8X3g1SG99jVtDmiO134",
   authDomain: "instrumtcgipom.firebaseapp.com",
   projectId: "instrumtcgipom",
   storageBucket: "instrumtcgipom.firebasestorage.app",
   messagingSenderId: "817705977294",
   appId: "1:817705977294:web:f722e1bfce7008fd76579f"
 };
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
 const COLECCION = "usabilidad_sus";
 const TIMEOUT_MS = 10000;
 let usuario = null;
 
-// Ítems impares: redactados en positivo. Ítems pares: sentido inverso.
 const items = [
-  "Creo que me gustaría usar la página PomRend con frecuencia.",
-  "Encontré la página PomRend innecesariamente compleja.",
-  "Pensé que la página PomRend era fácil de usar.",
-  "Creo que necesitaría el apoyo de un técnico para poder usar la página PomRend.",
-  "Encontré que las diversas funciones de PomRend estaban bien integradas.",
-  "Pensé que había demasiada inconsistencia en la página PomRend.",
-  "Imagino que la mayoría de las personas aprenderían a usar PomRend muy rápidamente.",
-  "Encontré la página PomRend muy incómoda de usar.",
-  "Me sentí muy seguro(a) al usar la página PomRend.",
-  "Necesité aprender muchas cosas antes de poder usar la página PomRend."
+  { t: "Creo que me gustaría usar la página PomRend con frecuencia.", tipo: "pos" },
+  { t: "Encontré la página PomRend innecesariamente compleja.", tipo: "neg" },
+  { t: "Pensé que la página PomRend era fácil de usar.", tipo: "pos" },
+  { t: "Creo que necesitaría el apoyo de un técnico para poder usar la página PomRend.", tipo: "neg" },
+  { t: "Encontré que las diversas funciones de PomRend estaban bien integradas.", tipo: "pos" },
+  { t: "Pensé que había demasiada inconsistencia en la página PomRend.", tipo: "neg" },
+  { t: "Imagino que la mayoría de las personas aprenderían a usar PomRend muy rápidamente.", tipo: "pos" },
+  { t: "Encontré la página PomRend muy incómoda de usar.", tipo: "neg" },
+  { t: "Me sentí muy seguro(a) al usar la página PomRend.", tipo: "pos" },
+  { t: "Necesité aprender muchas cosas antes de poder usar la página PomRend.", tipo: "neg" }
+];
+
+const etiquetas = [
+  { num: 1, txt: "Totalmente<br>en desacuerdo" },
+  { num: 2, txt: "En<br>desacuerdo" },
+  { num: 3, txt: "Neutral" },
+  { num: 4, txt: "De<br>acuerdo" },
+  { num: 5, txt: "Totalmente<br>de acuerdo" }
 ];
 
 const form = document.getElementById("formulario");
-items.forEach((t, i) => {
+items.forEach((it, i) => {
   const d = document.createElement("div");
   d.className = "item";
   let radios = "";
-  for (let v = 1; v <= 5; v++) radios += `<label><input type="radio" name="r${i + 1}" value="${v}">${v}</label>`;
-  d.innerHTML = `<p>${i + 1}. ${t}</p><div class="scale">${radios}</div><div class="ends"><span>Totalmente en desacuerdo</span><span>Totalmente de acuerdo</span></div>`;
+  etiquetas.forEach(e => {
+    radios += `<label><input type="radio" name="r${i + 1}" value="${e.num}"><span class="num">${e.num}</span><span class="txt">${e.txt}</span></label>`;
+  });
+  const tipoTexto = it.tipo === "pos" ? "Afirmación positiva" : "Afirmación negativa (se califica al revés)";
+  d.innerHTML = `<p>${i + 1}. ${it.t}</p><div class="tipo">${tipoTexto}</div><div class="scale">${radios}</div><div class="ends"><span>Totalmente en desacuerdo</span><span>Totalmente de acuerdo</span></div>`;
   form.appendChild(d);
 });
+
 form.addEventListener("change", () => {
   const c = form.querySelectorAll("input:checked").length;
   document.getElementById("barra").style.width = (c / items.length) * 100 + "%";
 });
 
-window.login = () => {
+function login() {
   const err = document.getElementById("loginError");
   err.classList.add("hidden");
   const correo = document.getElementById("correo").value.trim().toLowerCase();
@@ -114,7 +131,7 @@ window.login = () => {
   document.getElementById("login").classList.add("hidden");
   document.getElementById("quiz").classList.remove("hidden");
   document.getElementById("usuario").innerText = "Alumno: " + correo;
-};
+}
 
 function interpretar(p) {
   if (p <= 50) return "Baja usabilidad";
@@ -130,7 +147,7 @@ function conTimeout(promesa, ms) {
   });
 }
 
-window.enviar = async () => {
+async function enviar() {
   const estado = document.getElementById("estado");
   const resp = [];
   for (let i = 1; i <= 10; i++) {
@@ -139,7 +156,6 @@ window.enviar = async () => {
     resp.push(parseInt(r.value));
   }
 
-  // Impares: valor - 1 | Pares: 5 - valor | Suma x 2.5
   let suma = 0;
   resp.forEach((v, idx) => { suma += (idx % 2 === 0) ? v - 1 : 5 - v; });
   const puntaje = suma * 2.5;
@@ -158,7 +174,7 @@ window.enviar = async () => {
   estado.innerHTML = '<div class="msg">Guardando...</div>';
 
   try {
-    await conTimeout(addDoc(collection(db, COLECCION), registro), TIMEOUT_MS);
+    await conTimeout(db.collection(COLECCION).add(registro), TIMEOUT_MS);
     estado.innerHTML = '<div class="msg ok">✓ ¡Gracias! Tu evaluación se guardó correctamente.</div>';
     btn.style.display = "none";
   } catch (e) {
@@ -168,7 +184,7 @@ window.enviar = async () => {
     estado.innerHTML = `<div class="msg warn"><strong>Aviso:</strong> no se pudo confirmar el guardado en línea. Descarga tu archivo de respaldo y envíalo a tu docente.<br><a class="dl" href="${url}" download="${nombre}">⬇ Descargar respaldo</a></div>`;
     btn.disabled = false;
   }
-};
+}
 </script>
 </body>
 </html>
